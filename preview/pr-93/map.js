@@ -70,39 +70,8 @@ function buildCardContent(container, event) {
   }
   const calendarContainer = container.querySelector('#event-card-calendar-container');
   if (calendarContainer) {
-    const time = event.time.split(' to ');
-    const start = new Date(`${event.date_text} ${time[0]}`);
-    const startDate = start.toLocaleDateString('sv-SE');
-    let endToken;
-    if (time[1]) {
-      if (time[1].substr(-2) == 'am' && time[0].substr(-2) == 'pm') {
-        const endDate = new Date(start);
-        endDate.setDate(endDate.getDate() + 1);
-        endToken = `${endDate.toLocaleDateString('sv-SE').replace(/-/gi, '/')} ${time[1]}`;
-      } else {
-        endToken = `${startDate.replace(/-/gi, '/')} ${time[1]}`;
-      }
-    } else {
-      endToken = start.getTime() + 60*60*1000;
-    }
-    const end = new Date(endToken);
-    calendarContainer.innerHTML = `<add-to-calendar-button
-        name="${event.title.replaceAll('"', "'")}"
-        description="${event.eventUrl}"
-        startDate="${startDate}"
-        options="'Apple','Google','iCal','Outlook.com'"
-        startTime="${start.toTimeString().substr(0, 5)}"
-        endDate="${end.toLocaleDateString('sv-SE')}"
-        endTime="${end.toTimeString().substr(0, 5)}"
-        location="${event.venue}"
-        listStyle="modal"
-        buttonStyle="default"
-        timeZone="America/Los_Angeles"
-        size="4"
-        hideTextLabelButton
-        hideCheckmark
-        forceOverlay
-    ></add-to-calendar-button>`;
+    const calendarButton = createEventCalendarButton(event);
+    calendarContainer.replaceChildren(...(calendarButton ? [calendarButton] : []));
   }
 }
 
@@ -397,6 +366,50 @@ function getEventDate(event) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(event.date)) return event.date;
   const parsedDate = new Date(event.date);
   return Number.isNaN(parsedDate.getTime()) ? '' : parsedDate.toLocaleDateString('sv-SE');
+}
+
+function getCalendarTime(time) {
+  const match = time.match(/^(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\.?$/i);
+  if (!match) return undefined;
+  const hours = Number(match[1]) % 12 + (match[3].toLowerCase() === 'p' ? 12 : 0);
+  return hours * 60 + Number(match[2] ?? 0);
+}
+
+function createEventCalendarButton(event) {
+  const startDate = getEventDate(event);
+  const midnight = Date.parse(startDate + 'T00:00:00Z');
+  if (!Number.isFinite(midnight) || typeof event.time !== 'string') return null;
+  const allDay = /^all day$/i.test(event.time.trim());
+  const [startText, endText] = event.time.trim().split(/\s+to\s+/i);
+  const startMinutes = getCalendarTime(startText);
+  const endMinutes = endText === undefined ? startMinutes + 60 : getCalendarTime(endText);
+  if (!allDay && (!Number.isFinite(startMinutes) || !Number.isFinite(endMinutes))) return null;
+  const calendarButton = document.createElement('add-to-calendar-button');
+  const attributes = {
+    name: event.title,
+    description: event.eventUrl,
+    startDate,
+    options: "'Apple','Google','iCal','Outlook.com'",
+    location: event.venue,
+    listStyle: 'modal',
+    buttonStyle: 'default',
+    timeZone: 'America/Los_Angeles',
+    size: '4',
+    hideTextLabelButton: '',
+    hideCheckmark: '',
+    forceOverlay: ''
+  };
+  if (!allDay) {
+    const start = new Date(midnight + startMinutes * 60000).toISOString();
+    const end = new Date(midnight + (endMinutes < startMinutes ? endMinutes + 1440 : endMinutes) * 60000).toISOString();
+    attributes.startTime = start.slice(11, 16);
+    attributes.endDate = end.slice(0, 10);
+    attributes.endTime = end.slice(11, 16);
+  }
+  for (const [attribute, value] of Object.entries(attributes)) {
+    if (value !== undefined) calendarButton.setAttribute(attribute, value);
+  }
+  return calendarButton;
 }
 
 function isEventEnded(event) {
@@ -713,44 +726,9 @@ class Events {
       this.cachedInfoWindow = new google.maps.InfoWindow({});
     if (event) {
       this.currentEvent = event;
-      const time = event.time.split(' to ')
-      const start = new Date(`${event.date_text} ${time[0]}`)
-      const startDate = start.toLocaleDateString('sv-SE') // outputs yyyy-mm-dd
-      let endToken
-      if (time[1]) {
-        // Is event overnight?
-        if (time[1].substr(-2) == 'am' && time[0].substr(-2) == 'pm') {
-          let endDate = new Date(start)
-          endDate.setDate(endDate.getDate() + 1)
-          endToken = `${endDate.toLocaleDateString('sv-SE').replace(/-/gi, '/')} ${time[1]}`
-        } else { // same day
-          endToken = `${startDate.replace(/-/gi, '/')} ${time[1]}`
-        }
-      } else { // default 1 hour duration
-        endToken = start.getTime() + 60*60*1000
-      }
-      const end = new Date(endToken)
       const headerContent = document.createElement('div')
       headerContent.innerHTML = `
         <h2><a target="_blank" href="${event.url}" title="FunCheapSF Page">${event.title}</a></h2>
-        <add-to-calendar-button
-            name="${event.title.replaceAll('"',"'")}"
-            description="${event.eventUrl}"
-            startDate="${startDate}"
-            options="'Apple','Google','iCal','Outlook.com'"
-            startTime="${start.toTimeString().substr(0,5)}"
-            endDate="${end.toLocaleDateString('sv-SE')}"
-            endTime="${end.toTimeString().substr(0,5)}"
-            location="${event.venue}"
-            listStyle="modal"
-            buttonStyle="default"
-            timeZone="America/Los_Angeles"
-            size="4"
-            hideTextLabelButton
-            hideCheckmark
-            forceOverlay
-            debug
-        ></add-to-calendar-button>
         <h3>
           <a target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(event.venue)}&amp;ll=${event.geometry.lat},${event.geometry.lng}" title="Venue Details on Google Maps">${event.venue}</a>
           |
@@ -761,6 +739,8 @@ class Events {
           <span>${event.time}</span>
         </h3>
       `
+      const calendarButton = createEventCalendarButton(event)
+      if (calendarButton) headerContent.querySelector('h2').after(calendarButton)
       this.cachedInfoWindow.setHeaderContent(headerContent)
       const content = document.createElement('div')
       content.innerHTML = `
@@ -794,7 +774,14 @@ class Events {
   }
 
   async load() {
-    this.cache = await fetchEventFeed();
+    const records = await fetchEventFeed();
+    const eventsByUrl = new Map();
+    for (const event of records) {
+      const key = event.url || event;
+      const previous = eventsByUrl.get(key);
+      if (!previous || getEventDate(event)) eventsByUrl.set(key, event);
+    }
+    this.cache = [...eventsByUrl.values()];
     return this.cache;
   }
 }
