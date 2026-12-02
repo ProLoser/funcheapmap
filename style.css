@@ -96,6 +96,70 @@ html, body, #map-canvas {
   padding: 8px;
   font-size: 11px;
 }
+
+.map-switch {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 1;
+
+  a {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  span {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    padding: 6px 9px;
+    border-radius: 4px;
+    background: #252525;
+    color: white;
+    font: 13px Roboto, Arial, sans-serif;
+    white-space: nowrap;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  &.show-tooltip span, &:has(a:focus-visible) span {
+    visibility: visible;
+  }
+
+  @media (hover: hover) {
+    &:hover span {
+      visibility: visible;
+    }
+  }
+}
+
+#event-feed-status {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(68px, calc(env(safe-area-inset-right) + 56px));
+  width: fit-content;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: white;
+  box-shadow: 0 1px 4px -1px rgba(0, 0, 0, 0.3);
+  font: 14px/1.4 Roboto, Arial, sans-serif;
+  z-index: 1;
+}
+
 #myLocation {
   svg {
     display: block;

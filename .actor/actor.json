@@ -1,0 +1,6 @@
+{
+  "actorSpecification": 1,
+  "name": "event-map-feeds",
+  "version": "1.0",
+  "dockerfile": "../Dockerfile"
+}

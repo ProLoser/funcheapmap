@@ -12,8 +12,16 @@
     <link rel="shortcut icon" href="../favicon_fc.ico" />
 </head>
 
-<body>
+<body data-event-dataset="HiToKNo3jIIgq4LFb" data-event-pointer="19HZ" data-event-fields="date,title,tags,venue,time,price,age,organizers,url1,url2">
     <div id="map-canvas"></div>
+
+    <div class="map-switch">
+        <a class="ui-button" href="../" aria-label="Switch to FunCheap">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3 2 8l5 5V9h13V7H7zm10 8v4H4v2h13v4l5-5z"/></svg>
+        </a>
+        <span aria-hidden="true">Switch to FunCheap</span>
+    </div>
+    <aside id="event-feed-status" role="status" hidden><span></span> <a href="https://19hz.info/">Browse 19hz events</a></aside>
 
     <a id="feedback" class="ui-button" target="_blank" href="https://github.com/ProLoser/funcheapmap/issues">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -30,7 +38,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="filter-icon">
                     <path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z" />
                 </svg>
-                Showing <output name="countEvents" for="date">0</output> Events
+                Showing <output name="countEvents" for="date">…</output> Events
             </summary>
             <p>
                 <label for="date">Date:</label>
@@ -83,6 +91,7 @@
         </details>
     </form>
     <script async defer src="https://cdn.jsdelivr.net/npm/add-to-calendar-button@2"></script>
+    <script src="../map-controls.js"></script>
     <script src="map.js"></script>
     <script async
         src="https://maps.googleapis.com/maps/api/js?v=3.exp&loading=async&key=__GOOGLE_TOKEN__&libraries=marker&callback=initialize"></script>

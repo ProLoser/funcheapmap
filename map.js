@@ -333,26 +333,19 @@ async function initialize() {
   }
 
   console.log('Loading Events...');
-  window.events.load()
+  return window.events.load()
     .then(events => {
-      let minDate, maxDate, categories = new Set();
+      const dates = new Set();
+      const categories = new Set();
       events.forEach(event => {
         if (!event.title) return console.warn('Event Title Missing', { event });
-        if (!event.geometry) return console.warn('Event Geometry Missing', { event });
+        if (!hasEventCoordinates(event.geometry)) return console.warn('Event Geometry Missing', { event });
         // Add categories to the set
         if (event.categories) {
           event.categories.forEach(category => !category.includes('Weekend Events Guide') && categories.add(category));
         }
-        // Calculate min/max date
-        if (event.date) {
-          const eventDate = new Date(event.date);
-          if (!minDate || eventDate < minDate) {
-            minDate = eventDate;
-          }
-          if (!maxDate || eventDate > maxDate) {
-            maxDate = eventDate;
-          }
-        }
+        const date = getEventDate(event);
+        if (date) dates.add(date);
         // Create marker
         const pinElement = new PinElement();
         const content = pinElement;
@@ -378,41 +371,33 @@ async function initialize() {
         });
       });
       const form = document.getElementById('controls');
-      form.addEventListener('reset', window.filter);
       map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(form);
       map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(document.getElementById('feedback'));
       map.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(document.getElementById('card-mode-toggle'));
       initEventCard();
-      // Update the date picker
-      if (minDate && maxDate) {
-        form.elements['date'].min = minDate.toLocaleDateString('fr-ca');
-        form.elements['date'].max = maxDate.toLocaleDateString('fr-ca');
-      }
+      const sortedDates = [...dates].sort();
+      form.elements['date'].min = sortedDates[0] ?? '';
+      form.elements['date'].max = sortedDates.at(-1) ?? '';
       // Update the category select
       form.elements['category'].innerHTML = Array.from(categories).sort().map(category => 
         `<option value="${category}">${category.replace(/\*/g,'')}</option>`
       ).join('');
-      // Apply URL filters
-      let filters = {};
-      if (document.location.search) {
-        document.location.search.substr(1).split('&').forEach(param => {
-          param = param.split('=');
-          filters[decodeURIComponent(param[0])] = decodeURIComponent(param[1]);
-        });
-      }
-    
-      // Default to today's date
-      if (!filters.date) {
-        let date = new Date();
-        var mm = date.getMonth() + 1;
-        var dd = date.getDate();
-        filters.date = `${date.getFullYear()}-${(mm>9 ? '' : '0') + mm}-${(dd>9 ? '' : '0') + dd}`;
-      }
-      window.filter(filters);
+      return window.filter(getInitialEventFilters(sortedDates));
+    })
+    .catch(error => {
+      console.error(error);
+      showEventFeedStatus('The map couldn’t load its events.');
     });
 }
 
 let options = {};
+
+function getEventDate(event) {
+  if (typeof event.date !== 'string') return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(event.date)) return event.date;
+  const parsedDate = new Date(event.date);
+  return Number.isNaN(parsedDate.getTime()) ? '' : parsedDate.toLocaleDateString('sv-SE');
+}
 
 function isEventEnded(event) {
   if (!event.time || !event.date_text) return false;
@@ -443,16 +428,8 @@ function isEventEnded(event) {
  */
 window.filter = async function (filters = {}) {
   Object.assign(options, filters);
-  let date;
-  if (options.date && options.date !== '') {
-    date = options.date.replace(/-/gi, '/');
-    date = new Date(date);
-  }
-  const today = new Date();
-  const isToday = date &&
-    date.getFullYear() === today.getFullYear() &&
-    date.getMonth() === today.getMonth() &&
-    date.getDate() === today.getDate();
+  const date = options.date;
+  const isToday = date === new Date().toLocaleDateString('sv-SE');
   let categories = [];
   if (options.category) {
     categories = options.category.split(CATEGORY_DELIMITER)
@@ -466,28 +443,13 @@ window.filter = async function (filters = {}) {
     
   // Filter events
   let count = window.events.get()?.filter(event => {
-    if (!event.title || !event.geometry) return; // skip corrupt events
+    if (!event.title || !hasEventCoordinates(event.geometry)) return; // skip corrupt events
     event.visible = true;
-    // check date
-    if (date) {
-      if (!event.date) {
-        // If filtering by date but event has no date, hide it
-        event.visible = false;
-      } else {
-        let eventDate = new Date(event.date);
-        // Make sure the date is valid
-        if (isNaN(eventDate.getTime())) {
-          event.visible = false;
-        } else if (date.getFullYear() !== eventDate.getFullYear() ||
-          date.getMonth() !== eventDate.getMonth() ||
-          date.getDate() !== eventDate.getDate()
-        ) {
-          event.visible = false;
-        }
-      }
+    if (date && getEventDate(event) !== date) {
+      event.visible = false;
     }
     // check category
-    if (categories.length && !event.categories.some(category => categories.includes(category))) {
+    if (categories.length && !event.categories?.some(category => categories.includes(category))) {
       event.visible = false;
     }
     
@@ -497,7 +459,7 @@ window.filter = async function (filters = {}) {
   // Group visible events by location for clustering
   // First, hide all markers
   window.events.get()?.forEach(event => {
-    if (!event.title || !event.geometry) return;
+    if (!event.title || !hasEventCoordinates(event.geometry)) return;
     if (event.marker) {
       event.marker.map = null;
     }
@@ -507,7 +469,7 @@ window.filter = async function (filters = {}) {
   const locationGroups = new Map();
   
   window.events.get()?.forEach(event => {
-    if (!event.title || !event.geometry || !event.visible) return;
+    if (!event.title || !hasEventCoordinates(event.geometry) || !event.visible) return;
     
     // Create location key with rounded coordinates (to handle minor differences)
     const locationKey = `${event.geometry.lat.toFixed(6)},${event.geometry.lng.toFixed(6)}`;
@@ -739,8 +701,6 @@ window.showUserLocation = async function () {
  * Utility class for managing event data
  */
 class Events {
-  static API_TOKEN = '__APIFY_TOKEN__';
-  static API = `https://api.apify.com/v2/actor-tasks/proloser~funcheapsf-cheerio-scraper-task/runs/last/dataset/items?clean=true&token=${Events.API_TOKEN}`;
   /**
    * Generates and returns a google maps info window
    * 
@@ -829,83 +789,12 @@ class Events {
     }
     return this.cachedInfoWindow;
   }
-  /**
-   * Loads event data from cache
-   * 
-   * @returns {object[]} events
-   */
   get() {
-    if (this.cache)
-      return this.cache;
-    
-    this.cache = window.localStorage.getItem('events');
-    if (this.cache)
-      this.cache = JSON.parse(this.cache);
-    
     return this.cache;
   }
-  /**
-   * Stores the event data to cache and adds a timestamp
-   * 
-   * @param {object[]} events 
-   * @returns {object[]} events
-   */
-  set(events) {
-    try {
-      // Known to throw QuotaExceededException on Safari
-      window.localStorage.setItem('events', JSON.stringify(events));
-      window.localStorage.setItem('events_age', Date.now());
-    } catch (e) {
-      console.error(e)
-    }
-    this.cache = events;
+
+  async load() {
+    this.cache = await fetchEventFeed();
     return this.cache;
-  }
-  /**
-   * Returns the age of the cache
-   * 
-   * @returns {number} events_age - Timestamp
-   */
-  age() {
-    return window.localStorage.getItem('events_age');
-  }
-  /**
-   * Specifies if the age of the cache is old. Defaults to 24 hours
-   * 
-   * @param {number} [old=86400] - How long ago is considered old. Default: 24 hours
-   * @returns {boolean} 
-   */
-  isFresh(old = 86400) {
-    let age = this.age();
-    return age && age > (Date.now() - old);
-  }
-  /**
-   * Checks if the cache is old and updates it
-   * 
-   * @returns {Promise}
-   */
-  load() {
-    if (this.isFresh()) {
-      return Promise.resolve(this.get());
-    } else {
-      return this.query()
-        .then(this.set.bind(this));
-    }
-  }
-  /**
-   * Queries the crawler API
-   *
-   * @returns {Promise}
-   */
-  query() {
-    return fetch(new Request(Events.API))
-      .then(response => {
-        if (!response.ok) {
-          const error = new Error(`Events Query Failed! ${response.status}`);
-          error.response = response;
-          throw error;
-        }
-        return response.json();
-      });
   }
 }
