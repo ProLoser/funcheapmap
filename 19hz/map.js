@@ -565,58 +565,7 @@ class Events {
    * @returns {string} Comma-separated artist names or empty string
    */
   static extractArtistsFromTitle(title) {
-    if (!title) return '';
-    
-    // Remove common event keywords and patterns
-    let cleanedTitle = title
-      .replace(/\s*-\s*(tour|show|live|concert|presents?|feat(?:uring)?\.?|w\/|with)\s*/gi, ' - ')
-      .replace(/\s+Night$/i, '')
-      .replace(/^\d+s\s+Night:?\s*/i, '')
-      .replace(/^(Nightlife|Dance Party|Just Dance|Bad Bunny Night):?\s*/i, '')
-      .trim();
-    
-    // Handle different title formats
-    // Format: "Event Name: Artist1, Artist2"
-    if (cleanedTitle.includes(':')) {
-      const parts = cleanedTitle.split(':');
-      if (parts.length >= 2) {
-        cleanedTitle = parts.slice(1).join(':').trim();
-      }
-    }
-    
-    // Format: "Event Name - Artist1, Artist2" or "Artist1 - Event Name"
-    if (cleanedTitle.includes(' - ')) {
-      const parts = cleanedTitle.split(' - ');
-      // Take the first substantial part that looks like artists
-      const firstPart = parts[0].trim();
-      const secondPart = parts.length > 1 ? parts[1].trim() : '';
-      
-      // Prefer the part with commas (likely multiple artists)
-      if (secondPart && secondPart.includes(',')) {
-        cleanedTitle = secondPart;
-      } else if (firstPart && firstPart.includes(',')) {
-        cleanedTitle = firstPart;
-      } else if (secondPart) {
-        // Use second part if it exists (common format: "Event - Artists")
-        cleanedTitle = secondPart;
-      } else {
-        cleanedTitle = firstPart;
-      }
-    }
-    
-    // Remove phrases that indicate it's not an artist
-    cleanedTitle = cleanedTitle
-      .replace(/\s*(presents?|feat(?:uring)?\.?|w\/|with)\s+/gi, ', ')
-      .replace(/\s+(?:and|&)\s+/gi, ', ')
-      .replace(/\s+b2b\s+/gi, ', ')
-      .trim();
-    
-    // If the result is too short or looks like an event name, return empty
-    if (cleanedTitle.length < 2 || /^(free|party|night|event|show|live)$/i.test(cleanedTitle)) {
-      return '';
-    }
-    
-    return cleanedTitle;
+    return extractArtistsFromTitle(title);
   }
   
   /**
