@@ -47,12 +47,10 @@ async function pageFunction(context) {
     if (!Number.isFinite(Date.parse(date))) return null
     const MAP_IFRAME = 'https://www.google.com/maps/embed/v1/place?q=';
     const mapIframe = $(`iframe[src^="${MAP_IFRAME}"]`);
-    // const mapIframe = $('iframe[src]').filter((el) => el.src.startsWith(MAP_IFRAME));
     const geocode = address => fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&key=${API_KEY}`)
 
     if (mapIframe.length) {
 
-        // const location = $('b:contains("Address")').first().next().text();
         const location = (new URL(mapIframe.attr('src'))).searchParams.get('q');
         let geometry = context.geometryByLocation?.get(location)
         if (!geometry) {
@@ -73,7 +71,6 @@ async function pageFunction(context) {
         // Would love to use span.cost but it's occasionally missing...
         const time = displayedTime || metadata?.time || ''
         const cost = $('span.cost:last').contents().last().text().trim()
-        // const cost_details = $('span.cost:first').next().find('.middle').text().trim()
         const cost_details = $('.cost_details').text();
         const venue = displayedVenue || metadata?.venue || ''
         const eventUrl = $('a[name*="Learn More"], a[name*="Event Details"], a[name*="RSVP"], a[name*="Buy Tickets"]').attr('href')
@@ -117,11 +114,8 @@ async function pageFunction(context) {
         // Print some information to actor log
         context.log.info(`URL: ${context.request.url}, TITLE: ${pageTitle}`);
 
-        // Manually add a new page to the queue for scraping.
-        //    await context.enqueueRequest({ url: 'http://www.example.com' });
 
         // Return an object with the data extracted from the page.
-        // It will be stored to the resulting dataset.
         return {
             url: context.request.url,
             eventUrl,
