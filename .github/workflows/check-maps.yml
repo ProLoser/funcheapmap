@@ -1,0 +1,86 @@
+name: Check event maps
+
+on:
+  schedule:
+    - cron: '17 16 * * 1'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['pages build and deployment']
+    branches: [gh-pages]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: production-map-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    name: Check ${{ matrix.map.title }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        map:
+          - title: FunCheap
+            slug: funcheap
+            path: /
+          - title: 19hz
+            slug: 19hz
+            path: /19hz/
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install the browser check
+        run: |
+          npm install --no-save --no-package-lock playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Check the published map
+        id: map
+        run: node .github/scripts/check-map.cjs "${{ matrix.map.slug }}"
+      - name: Save the failure screenshot
+        if: failure() && steps.map.outcome == 'failure'
+        uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.map.slug }}-failure
+          path: map-check/failure.png
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Update the map health issue
+        if: ${{ !cancelled() }}
+        uses: actions/github-script@v8
+        env:
+          MAP_TITLE: ${{ matrix.map.title }}
+          MAP_PATH: ${{ matrix.map.path }}
+          MAP_RESULT: ${{ steps.map.outcome }}
+          MAP_REASON: ${{ steps.map.outputs.reason }}
+        with:
+          script: |
+            const repository = context.repo
+            const title = `Event map health for ${process.env.MAP_TITLE}`
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              ...repository, state: 'open', creator: 'github-actions[bot]', per_page: 100
+            })
+            const issue = issues.find(candidate => candidate.title === title)
+            if (process.env.MAP_RESULT === 'success') {
+              if (issue) await github.rest.issues.update({ ...repository, issue_number: issue.number, state: 'closed', state_reason: 'completed' })
+              return
+            }
+            const reason = process.env.MAP_REASON || 'The browser check could not run.'
+            const run = `${context.serverUrl}/${repository.owner}/${repository.repo}/actions/runs/${context.runId}`
+            const map = `https://funcheapsfmap.com${process.env.MAP_PATH}`
+            const body = `[Open the published map](${map})\n\n**Latest check**\n\n${reason}\n\n[View Actions logs and screenshot](${run})`
+            if (issue) {
+              await github.rest.issues.update({ ...repository, issue_number: issue.number, body })
+            } else {
+              await github.rest.issues.create({ ...repository, title, body })
+            }

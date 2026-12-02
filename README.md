@@ -1,7 +1,7 @@
 # [FunCheapSF Mapper](https://proloser.github.io/funcheapmap/)
 A map of FunCheapSF events
 
-Data is refreshed every other day by Apify crawler.
+Apify crawls the event sources on its own schedule. Each map reads its own public dataset from Apify.
 
 [![Screenshot](https://proloser.github.io/funcheapmap/screenshot.png)](https://proloser.github.io/funcheapmap/)
 
@@ -10,51 +10,37 @@ Latest version has a button to quickly add events to your calendar of choice
 
 ## Setup
 
-### Local Development
+### Local development
 
-1. Copy the example environment file:
-   ```bash
-   cp .env.example .env
-   ```
+Serve the static files on port 8000.
 
-2. Add your API keys to `.env`:
-   ```
-   APIFY_TOKEN=your_actual_apify_token_here
-   GOOGLE_TOKEN=your_actual_google_maps_api_key_here
-   SPOTIFY_CLIENT_ID=your_spotify_client_id_here
-   SPOTIFY_CLIENT_SECRET=your_spotify_client_secret_here
-   ```
-   
-   **To get Spotify API credentials:**
-   - Go to [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
-   - Log in with your Spotify account
-   - Click "Create app"
-   - Fill in app name and description
-   - Copy the Client ID and Client Secret
+```bash
+python -m http.server
+```
 
-3. Open `index.html` in your browser directly, or use a local server:
-   ```bash
-   python -m http.server 8080
-   # or
-   npx http-server -p 8080
-   ```
+Open `/` for FunCheap or `/19hz/` for 19hz. FunCheap reads its long-lived dataset by ID. The 19hz map follows the `19HZ` record in the public Apify store `proloser~event-map-feeds` to a fresh dataset. GitHub Actions supplies the other browser configuration in deployed builds and PR previews.
 
 ### GitHub Pages Deployment
 
-The site automatically deploys to GitHub Pages when you push to the `gh-pages` branch.
+The **Deploy** workflow publishes `main` to `gh-pages`.
 
-**Required GitHub Secrets:**
+Add repository secrets under **Settings → Secrets and variables → Actions**.
 
-You need to add your API tokens as GitHub secrets:
+- `GOOGLE_TOKEN` configures Google Maps for both sites.
+- `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` configure the 19hz player. [Spotify Developer Dashboard](https://developer.spotify.com/dashboard)
+- `SENTRY_DSN` configures browser error reporting.
 
-1. Go to your repository on GitHub
-2. Navigate to **Settings** → **Secrets and variables** → **Actions**
-3. Click **New repository secret**
-4. Add the following secrets:
-   - Name: `APIFY_TOKEN`, Value: Your Apify API token
-   - Name: `GOOGLE_TOKEN`, Value: Your Google Maps API key
-   - Name: `SPOTIFY_CLIENT_ID`, Value: Your Spotify Client ID
-   - Name: `SPOTIFY_CLIENT_SECRET`, Value: Your Spotify Client Secret
-5. Click **Add secret** for each
+### Event map health
 
-The GitHub Actions workflow will automatically inject these tokens into the JavaScript files at build time.
+**Check event maps** runs every Monday at 16:17 UTC, after a successful Pages deployment, and on demand. It checks that each map can read its public dataset anonymously and receive event rows. Chromium verifies Google Maps, the default upcoming event count, and the switch link. A failed check opens or updates a GitHub issue for that map with the error and a link to the logs and screenshot. A passing check closes the issue. Assign the issue to GitHub Copilot when you want it to investigate.
+
+### Apify event feeds
+
+The two private Actors have separate builds and use **Limited permissions**. Their resource pickers grant access to the selected datasets and stores for each run. The site reads the public datasets and feed status without a token.
+
+- **FunCheap** uses the root Dockerfile and [apify/main.cjs](apify/main.cjs). Select **FunCheapSF Events** as the archive, **FunCheapSF Crawl State** as the private state store, and **Event Map Feeds** as the status store. Set the `FUNCHEAP_GOOGLE_TOKEN` secret on this Actor. It runs on the existing schedule, discovers new WordPress posts, skips archived IDs and URLs, and reuses archived coordinates for known venues. It extracts events with [apify/crawler.js](apify/crawler.js) and records successful discovery even when there are no new events.
+- **19hz** keeps its scheduled stock CSV Actor and a fresh dataset on each run. Its successful-run integration starts the private Actor built from [apify/19hz](apify/19hz). Pass the completed run as `resource` and select **Event Map Feeds** as `feedStatusStore`. The publisher reads a sample anonymously before updating the `19HZ` record, so a failed or empty run leaves the previous feed in place.
+
+Before switching the FunCheap schedule, confirm the new Actor can append to the existing dataset. Schedule a single FunCheap run at a time so concurrent runs cannot append the same post. The browser health check uses each feed's status record to detect stale data, including when a scraper returns no rows or stops running.
+
+For an archived FunCheap event whose date and time came from the past-event notice, start a one-off Actor run with the same storage selections and set `repairUrl` to the event URL. The Actor appends the corrected row, and the map uses it for that URL. Leave `repairUrl` blank on the scheduled task.

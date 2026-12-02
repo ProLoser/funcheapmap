@@ -1,0 +1,7 @@
+{
+  "actorSpecification": 1,
+  "name": "19hz-dataset-publisher",
+  "version": "1.0",
+  "input": "./input_schema.json",
+  "dockerfile": "../Dockerfile"
+}
