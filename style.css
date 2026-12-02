@@ -115,6 +115,10 @@ html, body, #map-canvas {
     user-select: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
+
+    &:hover {
+      background-color: white;
+    }
   }
 
   img {
