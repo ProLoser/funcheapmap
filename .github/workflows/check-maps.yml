@@ -42,7 +42,7 @@ jobs:
           node-version: 24
       - name: Install the browser check
         run: |
-          npm install --no-save --no-package-lock playwright@1.58.2
+          npm install --no-save --no-package-lock playwright@1.65.2
           npx playwright install --with-deps chromium
       - name: Check the published map
         id: map
