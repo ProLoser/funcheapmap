@@ -1,5 +1,5 @@
 const { load } = require('cheerio')
-const extractEvent = require('../crawler.js')
+const extractEvent = require('./crawler.js')
 
 const site = 'https://sf.funcheap.com'
 const latest19hzTask = 'hicfow7OjETOgSbzq'
