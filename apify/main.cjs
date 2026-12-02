@@ -2,7 +2,6 @@ const { load } = require('cheerio')
 const extractEvent = require('./crawler.js')
 
 const site = 'https://sf.funcheap.com'
-const latest19hzTask = 'hicfow7OjETOgSbzq'
 
 async function request(url, options = {}) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000), ...options })
@@ -118,31 +117,10 @@ async function refreshFunCheap(input) {
   await apify(statePath, 'PUT', { through: startedAt })
 }
 
-async function publish19hz(input) {
-  const run = input.resource
-  if (run?.actorTaskId !== latest19hzTask || run.status !== 'SUCCEEDED' || !Number.isFinite(Date.parse(run.finishedAt))) {
-    throw new Error('Expected a successful 19hz CSV task run')
-  }
-  const datasetId = resourceId(run.defaultDatasetId, '19hz dataset')
-  const endpoint = `https://api.apify.com/v2/datasets/${datasetId}/items?clean=true&fields=title,venue,date&limit=50`
-  const sample = await (await request(endpoint)).json()
-  if (!sample.some(row => row.title && row.venue && /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun): /.test(row.date ?? ''))) {
-    throw new Error('The 19hz dataset contains no event rows in its first page')
-  }
-  const store = resourceId(input.feedStatusStore, 'feed status store')
-  const pointer = `key-value-stores/${store}/records/19HZ`
-  const previous = await apify(pointer, 'GET', undefined, true)
-  if (previous && Date.parse(previous.checkedAt) >= Date.parse(run.finishedAt)) return
-  await apify(pointer, 'PUT', { datasetId, checkedAt: run.finishedAt })
-  console.log('Published the latest 19hz dataset pointer')
-}
-
 async function main() {
   if (!process.env.APIFY_TOKEN || !process.env.APIFY_DEFAULT_KEY_VALUE_STORE_ID) throw new Error('Run this code on Apify')
   const input = await apify(`key-value-stores/${process.env.APIFY_DEFAULT_KEY_VALUE_STORE_ID}/records/INPUT`, 'GET', undefined, true) ?? {}
-  if (input.mode === 'funcheap') await refreshFunCheap(input)
-  else if (input.mode === '19hz') await publish19hz(input)
-  else throw new Error('Set mode to funcheap or 19hz')
+  await refreshFunCheap(input)
 }
 
 main().catch(error => {
