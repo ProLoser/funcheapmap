@@ -42,3 +42,5 @@ The two private Actors have separate builds and use **Limited permissions**. The
 - **19hz** keeps its scheduled stock CSV Actor and a fresh dataset on each run. Its successful-run integration starts the private Actor built from [apify/19hz](apify/19hz). Pass the completed run as `resource` and select **Event Map Feeds** as `feedStatusStore`. The publisher reads a sample anonymously before updating the `19HZ` record, so a failed or empty run leaves the previous feed in place.
 
 Before switching the FunCheap schedule, confirm the new Actor can append to the existing dataset. Schedule a single FunCheap run at a time so concurrent runs cannot append the same post. The browser health check uses each feed's status record to detect stale data, including when a scraper returns no rows or stops running.
+
+For an archived FunCheap event whose date and time came from the past-event notice, start a one-off Actor run with the same storage selections and set `repairUrl` to the event URL. The Actor appends the corrected row, and the map uses it for that URL. Leave `repairUrl` blank on the scheduled task.

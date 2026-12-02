@@ -40,18 +40,25 @@ function canonicalPage(address) {
 async function getArchiveKeys(dataset) {
   const urls = new Set()
   const ids = new Set()
+  const malformedUrls = new Set()
+  const validUrls = new Set()
   const geometryByLocation = new Map()
   const limit = 1000
   for (let offset = 0; ; offset += limit) {
-    const items = await apify(`datasets/${dataset}/items?clean=true&fields=url,postId,location,geometry&limit=${limit}&offset=${offset}`)
+    const items = await apify(`datasets/${dataset}/items?clean=true&fields=url,postId,location,geometry,date,time&limit=${limit}&offset=${offset}`)
     for (const item of items) {
-      if (item.url) urls.add(canonicalPage(item.url))
+      if (item.url) {
+        const url = canonicalPage(item.url)
+        urls.add(url)
+        if (item.date === 'Top Picks' && item.time === 'Want to see our') malformedUrls.add(url)
+        else if (Number.isFinite(Date.parse(item.date))) validUrls.add(url)
+      }
       if (item.postId) ids.add(item.postId)
       if (item.location && Number.isFinite(item.geometry?.lat) && Number.isFinite(item.geometry?.lng)) {
         geometryByLocation.set(item.location, item.geometry)
       }
     }
-    if (items.length < limit) return { urls, ids, geometryByLocation }
+    if (items.length < limit) return { urls, ids, geometryByLocation, malformedUrls, validUrls }
   }
 }
 
@@ -67,10 +74,30 @@ async function discoverPosts(after, before, page) {
   return { posts, totalPages }
 }
 
+async function readEvent(url, googleToken, geometryByLocation) {
+  const response = await request(url)
+  const $ = load(await response.text())
+  return extractEvent({ $, request: { url }, googleToken, geometryByLocation, log: console })
+}
+
+async function repairEvent(address, dataset, archive, googleToken) {
+  const url = canonicalPage(address)
+  if (!archive.malformedUrls.has(url)) throw new Error('This URL has no archived past-event selector error')
+  if (archive.validUrls.has(url)) return
+  const event = await readEvent(url, googleToken, archive.geometryByLocation)
+  if (!event?.title || !event.date || !Number.isFinite(event.geometry?.lat) || !Number.isFinite(event.geometry?.lng)) {
+    throw new Error('The repaired event still has incomplete data')
+  }
+  await apify(`datasets/${dataset}/items`, 'POST', event)
+  console.log(`Appended a corrected record for ${new URL(url).pathname}`)
+}
+
 async function refreshFunCheap(input) {
   const googleToken = process.env.FUNCHEAP_GOOGLE_TOKEN
   if (!googleToken) throw new Error('Set FUNCHEAP_GOOGLE_TOKEN on the Actor')
   const dataset = resourceId(input.archiveDataset, 'FunCheap archive')
+  const archive = await getArchiveKeys(dataset)
+  if (input.repairUrl) return repairEvent(input.repairUrl, dataset, archive, googleToken)
   const stateStore = resourceId(input.crawlStateStore, 'crawl state store')
   const statusStore = resourceId(input.feedStatusStore, 'feed status store')
   const statePath = `key-value-stores/${stateStore}/records/DISCOVERY`
@@ -78,7 +105,7 @@ async function refreshFunCheap(input) {
   const startedAt = new Date().toISOString()
   const after = previous?.through ?? input.startAfter ?? '2026-11-16T00:00:00Z'
   if (!Number.isFinite(Date.parse(after)) || Date.parse(after) >= Date.parse(startedAt)) throw new Error('Invalid FunCheap discovery window')
-  const { urls, ids, geometryByLocation } = await getArchiveKeys(dataset)
+  const { urls, ids, geometryByLocation } = archive
   let page = 1
   let totalPages
   const posts = new Map()
@@ -97,10 +124,7 @@ async function refreshFunCheap(input) {
   let skippedGeometry = 0
   for (const [url, postId] of posts) {
     if (ids.has(postId)) continue
-    const response = await request(url)
-    const $ = load(await response.text())
-    if (!$('#stats .left a:first').text()) continue
-    const event = await extractEvent({ $, request: { url }, googleToken, geometryByLocation, log: console })
+    const event = await readEvent(url, googleToken, geometryByLocation)
     if (!event?.title || !event.date) continue
     if (!Number.isFinite(event.geometry?.lat) || !Number.isFinite(event.geometry?.lng)) {
       console.warn(`Could not geocode ${new URL(url).pathname}`)

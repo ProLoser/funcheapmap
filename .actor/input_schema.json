@@ -3,6 +3,12 @@
   "type": "object",
   "schemaVersion": 1,
   "properties": {
+    "repairUrl": {
+      "title": "Repair one archived event",
+      "description": "Optional FunCheap URL with an archived date and time taken from the past-event notice.",
+      "type": "string",
+      "editor": "textfield"
+    },
     "archiveDataset": {
       "title": "FunCheap archive",
       "description": "The named FunCheap dataset to read and append to.",
