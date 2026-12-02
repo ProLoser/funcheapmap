@@ -1,7 +1,7 @@
 async function pageFunction(context) {
     const { $, request, log } = context;
 
-    const API_KEY = 'GOOGLE_TOKEN';
+    const API_KEY = context.googleToken || 'GOOGLE_TOKEN';
     const pageTitle = $('title').first().text();
     const MAP_IFRAME = 'https://www.google.com/maps/embed/v1/place?q=';
     const mapIframe = $(`iframe[src^="${MAP_IFRAME}"]`);
@@ -12,36 +12,22 @@ async function pageFunction(context) {
 
         // const location = $('b:contains("Address")').first().next().text();
         const location = (new URL(mapIframe.attr('src'))).searchParams.get('q');
-        let geometry;
-        try {
-            // context.log.info(`Geocoding... ${JSON.stringify(location)}`)
-            // results = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(location)}&key=${API_KEY}`)
-            results = await geocode(location)
-            if (results.ok) {
-                json = await results.json();
-                // context.log.info(`Resolved Geocode`, json.results[0]?.geometry.location)
-                geometry = json.results[0]?.geometry.location;
-
-                // If no geometry found, retry with ", san francisco" appended
-                if (!geometry) {
-                    context.log.info('No geometry found, retrying with ", san francisco" appended');
-                    const locationWithSF = location + ', san francisco';
-                    // results = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(locationWithSF)}&key=${API_KEY}`)
-                    results = await geocode(locationWithSF)
-                    if (results.ok) {
-                        json = await results.json();
-                        geometry = json.results[0]?.geometry.location;
-                    }
+        let geometry = context.geometryByLocation?.get(location)
+        if (!geometry) {
+            try {
+                const result = await geocode(location)
+                if (result.ok) {
+                    geometry = (await result.json()).results[0]?.geometry.location
                     if (!geometry) {
-                        context.log.error('geometry missing after retry', { results, json })
+                        const fallback = await geocode(location + ', san francisco')
+                        if (fallback.ok) geometry = (await fallback.json()).results[0]?.geometry.location
                     }
                 }
-            } else {
-                context.log.error('cannot geocode', { results })
+            } catch {
+                context.log.error('cannot geocode')
             }
-        } catch (error) {
-            context.log.error('cannot geocode', { error })
         }
+        if (geometry) context.geometryByLocation?.set(location, geometry)
         // Would love to use span.cost but it's occasionally missing...
         const date = $('#stats .left a:first').text()
         const time = $('#stats .left span:first').contents().first().text().substr(2).trim()
@@ -116,3 +102,5 @@ async function pageFunction(context) {
         return null;
     }
 }
+
+if (typeof module !== 'undefined') module.exports = pageFunction

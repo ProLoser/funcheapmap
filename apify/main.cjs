@@ -1,9 +1,8 @@
+const { load } = require('cheerio')
+const extractEvent = require('../crawler.js')
+
 const site = 'https://sf.funcheap.com'
-const funCheapDataset = 'HrOvdaIqz1iy9GNF5'
-const funCheapTask = 'proloser~funcheapsf-cheerio-scraper-task'
-const latest19hzTask = 'proloser~19hz-csv-crawler'
-const pointerStore = 'event-map-feeds'
-const crawlStore = 'funcheapsf-crawl-state'
+const latest19hzTask = 'hicfow7OjETOgSbzq'
 
 async function request(url, options = {}) {
   const response = await fetch(url, { signal: AbortSignal.timeout(30000), ...options })
@@ -26,10 +25,9 @@ async function apify(path, method = 'GET', body = undefined, allowMissing = fals
   return content ? JSON.parse(content) : undefined
 }
 
-async function openStore(name, access) {
-  const { data } = await apify(`key-value-stores?name=${name}`, 'POST')
-  if (data.generalAccess !== access) await apify(`key-value-stores/${data.id}`, 'PUT', { generalAccess: access })
-  return data.id
+function resourceId(value, label) {
+  if (typeof value !== 'string' || !/^[a-z0-9]+$/i.test(value)) throw new Error(`Select a valid ${label}`)
+  return value
 }
 
 function canonicalPage(address) {
@@ -40,17 +38,21 @@ function canonicalPage(address) {
   return `${site}${url.pathname.replace(/\/+$/, '')}/`
 }
 
-async function getArchiveKeys() {
+async function getArchiveKeys(dataset) {
   const urls = new Set()
   const ids = new Set()
+  const geometryByLocation = new Map()
   const limit = 1000
   for (let offset = 0; ; offset += limit) {
-    const items = await apify(`datasets/${funCheapDataset}/items?clean=true&fields=url,postId&limit=${limit}&offset=${offset}`)
+    const items = await apify(`datasets/${dataset}/items?clean=true&fields=url,postId,location,geometry&limit=${limit}&offset=${offset}`)
     for (const item of items) {
       if (item.url) urls.add(canonicalPage(item.url))
       if (item.postId) ids.add(item.postId)
+      if (item.location && Number.isFinite(item.geometry?.lat) && Number.isFinite(item.geometry?.lng)) {
+        geometryByLocation.set(item.location, item.geometry)
+      }
     }
-    if (items.length < limit) return { urls, ids }
+    if (items.length < limit) return { urls, ids, geometryByLocation }
   }
 }
 
@@ -66,47 +68,18 @@ async function discoverPosts(after, before, page) {
   return { posts, totalPages }
 }
 
-async function scrapeFunCheap(posts) {
-  if (!posts.size) return []
-  const task = (await apify(`actor-tasks/${funCheapTask}`)).data
-  const input = await apify(`actor-tasks/${funCheapTask}/input`)
-  const startUrls = [...posts.keys()].map(url => ({ url }))
-  const { data: started } = await apify(`acts/${task.actId}/runs?build=version-3`, 'POST', {
-    ...input,
-    startUrls,
-    linkSelector: '',
-    requestQueueName: '',
-    datasetName: '',
-    keyValueStoreName: '',
-    maxPagesPerCrawl: 0,
-    maxResultsPerCrawl: 0
-  })
-  let run = started
-  while (['READY', 'RUNNING', 'TIMING-OUT', 'ABORTING'].includes(run.status)) {
-    run = (await apify(`actor-runs/${run.id}?waitForFinish=20`)).data
-  }
-  if (run.status !== 'SUCCEEDED') throw new Error(`FunCheap Cheerio Scraper ended with status ${run.status}`)
-  const counts = run.statusMessage?.match(/Total (\d+) requests: (\d+) succeeded, (\d+) failed/i)
-  if (counts && (Number(counts[2]) < posts.size || Number(counts[3]) > 0)) {
-    throw new Error(`FunCheap Cheerio Scraper did not process all ${posts.size} post URLs`)
-  }
-  const events = await apify(`datasets/${run.defaultDatasetId}/items?clean=true`)
-  return events.flatMap(event => {
-    if (!event.title || !event.date || !Number.isFinite(event.geometry?.lat) || !Number.isFinite(event.geometry?.lng)) return []
-    const postId = posts.get(canonicalPage(event.url))
-    if (!postId) throw new Error('Cheerio Scraper returned an event outside the requested post list')
-    return [{ ...event, postId }]
-  })
-}
-
 async function refreshFunCheap(input) {
-  const stateStore = await openStore(crawlStore, 'RESTRICTED')
+  const googleToken = process.env.FUNCHEAP_GOOGLE_TOKEN
+  if (!googleToken) throw new Error('Set FUNCHEAP_GOOGLE_TOKEN on the Actor')
+  const dataset = resourceId(input.archiveDataset, 'FunCheap archive')
+  const stateStore = resourceId(input.crawlStateStore, 'crawl state store')
+  const statusStore = resourceId(input.feedStatusStore, 'feed status store')
   const statePath = `key-value-stores/${stateStore}/records/DISCOVERY`
   const previous = await apify(statePath, 'GET', undefined, true)
   const startedAt = new Date().toISOString()
   const after = previous?.through ?? input.startAfter ?? '2026-11-16T00:00:00Z'
   if (!Number.isFinite(Date.parse(after)) || Date.parse(after) >= Date.parse(startedAt)) throw new Error('Invalid FunCheap discovery window')
-  const { urls, ids } = await getArchiveKeys()
+  const { urls, ids, geometryByLocation } = await getArchiveKeys(dataset)
   let page = 1
   let totalPages
   const posts = new Map()
@@ -121,34 +94,45 @@ async function refreshFunCheap(input) {
     page++
   } while (page <= totalPages)
 
-  const events = await scrapeFunCheap(posts)
-  for (const event of events) {
-    if (ids.has(event.postId)) continue
-    await apify(`datasets/${funCheapDataset}/items`, 'POST', event)
-    ids.add(event.postId)
+  let appended = 0
+  let skippedGeometry = 0
+  for (const [url, postId] of posts) {
+    if (ids.has(postId)) continue
+    const response = await request(url)
+    const $ = load(await response.text())
+    if (!$('#stats .left a:first').text()) continue
+    const event = await extractEvent({ $, request: { url }, googleToken, geometryByLocation, log: console })
+    if (!event?.title || !event.date) continue
+    if (!Number.isFinite(event.geometry?.lat) || !Number.isFinite(event.geometry?.lng)) {
+      console.warn(`Could not geocode ${new URL(url).pathname}`)
+      skippedGeometry++
+      continue
+    }
+    await apify(`datasets/${dataset}/items`, 'POST', { ...event, postId })
+    ids.add(postId)
+    appended++
   }
-  const publicStore = await openStore(pointerStore, 'ANYONE_WITH_NAME_CAN_READ')
-  await apify(`key-value-stores/${publicStore}/records/FUNCHEAP`, 'PUT', { datasetId: funCheapDataset, checkedAt: startedAt })
+  console.log(`Inspected ${posts.size} new posts and appended ${appended} events`)
+  if (skippedGeometry) throw new Error(`Could not geocode ${skippedGeometry} events; the discovery window will be retried`)
+  await apify(`key-value-stores/${statusStore}/records/FUNCHEAP`, 'PUT', { datasetId: dataset, checkedAt: startedAt })
   await apify(statePath, 'PUT', { through: startedAt })
-  console.log(`Inspected ${posts.size} new posts and found ${events.length} events`)
 }
 
 async function publish19hz(input) {
-  const task = (await apify(`actor-tasks/${latest19hzTask}`)).data
-  const run = input.runId
-    ? (await apify(`actor-runs/${encodeURIComponent(input.runId)}`)).data
-    : (await apify(`actor-tasks/${latest19hzTask}/runs/last?status=SUCCEEDED`)).data
-  if (run.actorTaskId !== task.id || run.status !== 'SUCCEEDED') throw new Error('Expected a successful 19hz CSV task run')
-  const datasetId = run.defaultDatasetId
-  const sample = await apify(`datasets/${datasetId}/items?clean=true&fields=title,venue,date&limit=50`)
+  const run = input.resource
+  if (run?.actorTaskId !== latest19hzTask || run.status !== 'SUCCEEDED' || !Number.isFinite(Date.parse(run.finishedAt))) {
+    throw new Error('Expected a successful 19hz CSV task run')
+  }
+  const datasetId = resourceId(run.defaultDatasetId, '19hz dataset')
+  const endpoint = `https://api.apify.com/v2/datasets/${datasetId}/items?clean=true&fields=title,venue,date&limit=50`
+  const sample = await (await request(endpoint)).json()
   if (!sample.some(row => row.title && row.venue && /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun): /.test(row.date ?? ''))) {
     throw new Error('The 19hz dataset contains no event rows in its first page')
   }
-  const store = await openStore(pointerStore, 'ANYONE_WITH_NAME_CAN_READ')
+  const store = resourceId(input.feedStatusStore, 'feed status store')
   const pointer = `key-value-stores/${store}/records/19HZ`
   const previous = await apify(pointer, 'GET', undefined, true)
   if (previous && Date.parse(previous.checkedAt) >= Date.parse(run.finishedAt)) return
-  await apify(`datasets/${datasetId}`, 'PUT', { generalAccess: 'ANYONE_WITH_ID_CAN_READ' })
   await apify(pointer, 'PUT', { datasetId, checkedAt: run.finishedAt })
   console.log('Published the latest 19hz dataset pointer')
 }

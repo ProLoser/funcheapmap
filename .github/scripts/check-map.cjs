@@ -47,7 +47,7 @@ async function checkMap(page) {
   if (mapProblem) throw new Error(mapProblem)
 
   const record = mapPath === '/' ? 'FUNCHEAP' : '19HZ'
-  const status = await page.request.get(`https://api.apify.com/v2/key-value-stores/proloser~event-map-feeds/records/${record}`, { timeout: 15000 })
+  const status = await page.request.get(`https://api.apify.com/v2/key-value-stores/HGR0fhn05Smwsc32y/records/${record}`, { timeout: 15000 })
   if (!status.ok()) throw new Error(`Apify feed status returned HTTP ${status.status()}`)
   const { datasetId, checkedAt } = await status.json()
   const age = Date.now() - Date.parse(checkedAt)

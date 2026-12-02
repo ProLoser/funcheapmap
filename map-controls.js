@@ -65,7 +65,7 @@ async function fetchEventFeed() {
   const { eventDataset, eventPointer, eventFields } = document.body.dataset
   let dataset = eventDataset
   if (eventPointer) {
-    const pointer = await fetch(`https://api.apify.com/v2/key-value-stores/proloser~event-map-feeds/records/${eventPointer}`)
+    const pointer = await fetch(`https://api.apify.com/v2/key-value-stores/HGR0fhn05Smwsc32y/records/${eventPointer}`)
     if (pointer.ok) {
       const latest = await pointer.json()
       if (typeof latest.datasetId !== 'string' || !/^[a-z0-9]+$/i.test(latest.datasetId)) {

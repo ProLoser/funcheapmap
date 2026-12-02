@@ -36,9 +36,9 @@ Add repository secrets under **Settings → Secrets and variables → Actions**.
 
 ### Apify event feeds
 
-The `event-map-feeds` Actor uses the root Dockerfile and `apify/main.cjs`. Apify supplies the Actor’s API token at runtime. The site reads the public datasets and feed status without a token.
+The `event-map-feeds` Actor uses the root Dockerfile and `apify/main.cjs`. Keep **Limited permissions**. The Actor’s resource pickers grant access to the selected datasets and stores for each run. The site reads the public datasets and feed status without a token.
 
-- **FunCheap** runs the Actor with `{"mode":"funcheap"}` on the existing three-day cadence. It discovers new WordPress posts, skips IDs and URLs already archived, and sends the new links to Cheerio Scraper using the saved task’s extraction code. [The reference extraction script](crawler.js) lives in this repository. The Actor appends valid event rows to **FunCheapSF Events** and records a successful discovery even when no new events are found.
-- **19hz** keeps the existing scheduled CSV task and its fresh dataset on each run. Add an Actor-to-Actor integration on successful task completion with `{"mode":"19hz","runId":"{{resource.id}}"}`. The publisher checks the output before updating the public `19HZ` record. Run the publisher once with `{"mode":"19hz"}` to initialize the pointer from the latest successful import.
+- **FunCheap** selects **FunCheapSF Events** as the archive, **FunCheapSF Crawl State** as the private state store, and **Event Map Feeds** as the status store. Set the `FUNCHEAP_GOOGLE_TOKEN` secret on the Actor and use the existing crawl cadence. The Actor discovers new WordPress posts, skips archived IDs and URLs, reuses archived coordinates for known venues, and extracts event data with [crawler.js](crawler.js). It records successful discovery even when there are no new events.
+- **19hz** keeps its scheduled CSV task and a fresh dataset on each run. Its successful-run integration passes the run object as `resource`, sets `mode` to `19hz`, and selects **Event Map Feeds** as `feedStatusStore`. The publisher reads a sample anonymously before updating the `19HZ` record, so a failed or empty run leaves the previous feed in place.
 
 Before switching the FunCheap schedule, confirm the new Actor can append to the existing dataset. Schedule a single FunCheap run at a time so concurrent runs cannot append the same post. The browser health check uses each feed's status record to detect stale data, including when a scraper returns no rows or stops running.
