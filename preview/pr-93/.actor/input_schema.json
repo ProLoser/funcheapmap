@@ -1,0 +1,46 @@
+{
+  "title": "Event map feeds",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "mode": {
+      "title": "Feed",
+      "description": "Refresh FunCheap or publish the latest completed 19hz import.",
+      "type": "string",
+      "editor": "select",
+      "enum": ["funcheap", "19hz"],
+      "enumTitles": ["FunCheap", "19hz"]
+    },
+    "archiveDataset": {
+      "title": "FunCheap archive",
+      "description": "The named FunCheap dataset to read and append to.",
+      "type": "string",
+      "editor": "resourcePicker",
+      "resourceType": "dataset",
+      "resourcePermissions": ["READ", "WRITE"]
+    },
+    "crawlStateStore": {
+      "title": "FunCheap crawl state",
+      "description": "The private store that holds the discovery cursor.",
+      "type": "string",
+      "editor": "resourcePicker",
+      "resourceType": "keyValueStore",
+      "resourcePermissions": ["READ", "WRITE"]
+    },
+    "feedStatusStore": {
+      "title": "Public feed status store",
+      "description": "The public event-map-feeds store used by the maps and health checks.",
+      "type": "string",
+      "editor": "resourcePicker",
+      "resourceType": "keyValueStore",
+      "resourcePermissions": ["READ", "WRITE"]
+    },
+    "resource": {
+      "title": "Completed 19hz CSV run",
+      "description": "The run object supplied by the 19hz success integration.",
+      "type": "object",
+      "editor": "json"
+    }
+  },
+  "required": ["mode", "feedStatusStore"]
+}
