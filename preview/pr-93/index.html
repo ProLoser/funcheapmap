@@ -7,7 +7,6 @@
   <link rel="stylesheet" href="style.css">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="icon" href="favicon_fc.ico" />
-  <link rel="shortcut icon" href="favicon_fc.ico" />
 </head>
 <body data-event-dataset="HrOvdaIqz1iy9GNF5" data-event-fields="url,eventUrl,title,geometry,date,date_text,categories,details,venue,time,cost,cost_details">
   <div id="map-canvas"></div>
@@ -82,43 +81,7 @@
         <label for="category">Categories: <output name="countCategories" for="category">All</output></label>
       </p>
       <p>
-      <!-- <select id="category" onchange="filter({ category: this.value })"> -->
-      <select id="category" name="category" multiple onchange="filter({ category: Array.from(this.selectedOptions).map(o => o.value).join('~') })">
-        <!-- These are programmatically replaced after data loads -->
-        <option value="**Annual Event**">Annual Event</option>
-        <option value="*Top Pick*">Top Pick</option>
-        <option value="420">420</option>
-        <option value="4th of July">4th of July</option>
-        <option value="Top Annual Event">Top Annual Event</option>
-        <option value="Adults Only">Adults Only</option>
-        <option value="Art & Museums">Art &amp; Museums</option>
-        <option value="Charity & Volunteering">Charity &amp; Volunteering</option>
-        <option value="Cheap Drinks">Cheap Drinks</option>
-        <option value="Club / DJ">Club / DJ</option>
-        <option value="Comedy">Comedy</option>
-        <option value="Discount Tix / Promo Codes">Discount Tix / Promo Codes</option>
-        <option value="Eating & Drinking">Eating &amp; Drinking</option>
-        <option value="Fairs & Festivals">Fairs &amp; Festivals</option>
-        <option value="Free Food">Free Food</option>
-        <option value="Fun & Games">Fun &amp; Games</option>
-        <option value="Geek Event">Geek Event</option>
-        <option value="In Person">In Person</option>
-        <option value="Kids & Families">Kids &amp; Families</option>
-        <option value="Lectures & Workshops">Lectures &amp; Workshops</option>
-        <option value="LGBTQ+">LGBTQ+</option>
-        <option value="Literature">Literature</option>
-        <option value="Live Music">Live Music</option>
-        <option value="Movies">Movies</option>
-        <option value="Outdoors">Outdoors</option>
-        <option value="Other">Other</option>
-        <option value="Rainy Day Fun">Rainy Day Fun</option>
-        <option value="San FranFREEsco">San FranFREEsco</option>
-        <option value="Shopping & Fashion">Shopping &amp; Fashion</option>
-        <option value="Sponsored">Sponsored</option>
-        <option value="Sports & Wellness">Sports &amp; Wellness</option>
-        <option value="Theater & Performance">Theater &amp; Performance</option>
-        <option value="Walks & Tours">Walks &amp; Tours</option>
-      </select>
+      <select id="category" name="category" multiple onchange="filter({ category: Array.from(this.selectedOptions).map(o => o.value).join('~') })"></select>
     </p>
     </details>
   </form>
