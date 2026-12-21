@@ -1,0 +1,28 @@
+{
+  "title": "19hz dataset publisher",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "feedStatusStore": {
+      "title": "Public feed status store",
+      "description": "The public event-map-feeds store used by the maps and health checks.",
+      "type": "string",
+      "editor": "resourcePicker",
+      "resourceType": "keyValueStore",
+      "resourcePermissions": [
+        "READ",
+        "WRITE"
+      ]
+    },
+    "resource": {
+      "title": "Completed 19hz CSV run",
+      "description": "The run object supplied by the 19hz success integration.",
+      "type": "object",
+      "editor": "json"
+    }
+  },
+  "required": [
+    "feedStatusStore",
+    "resource"
+  ]
+}

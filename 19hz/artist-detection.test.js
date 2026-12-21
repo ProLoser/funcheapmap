@@ -3,9 +3,11 @@ const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { extractArtistsFromTitle } = require('./artists.js');
 
 const source = readFileSync(join(__dirname, 'map.js'), 'utf8');
 const extractArtists = runInNewContext(`${source}\nEvents.extractArtistsFromTitle`, {
+  extractArtistsFromTitle,
   IntersectionObserver: class {},
   window: {}
 });
