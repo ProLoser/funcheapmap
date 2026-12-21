@@ -57,7 +57,7 @@ jobs:
           retention-days: 14
       - name: Update the map health issue
         if: ${{ !cancelled() }}
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           MAP_TITLE: ${{ matrix.map.title }}
           MAP_PATH: ${{ matrix.map.path }}
