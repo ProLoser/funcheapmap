@@ -49,7 +49,7 @@ jobs:
         run: node .github/scripts/check-map.cjs "${{ matrix.map.slug }}"
       - name: Save the failure screenshot
         if: failure() && steps.map.outcome == 'failure'
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.map.slug }}-failure
           path: map-check/failure.png
