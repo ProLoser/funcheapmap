@@ -8,7 +8,7 @@ function extractArtistsFromTitle(title) {
 
   let cleanedTitle = title
     .replace(/\s*\(\s*dj\s+set\s*\)/gi, '')
-    .replace(/\s+(?:and|&)\s+friends\b(?:\s*,\s*|\s+(?!(?:and|&|b2b)\s+)(?=\S))/gi, ', ')
+    .replace(/\s+(?:and|&)\s+friends\b(?:\s*,\s*|\s+-\s+|\s+(?!(?:and|&|b2b)\s+)(?=\S))/gi, ', ')
     .replace(/\s+(?:and|&)\s+friends\b/gi, '')
     .replace(/\s*-\s*(tour|show|live|concert|presents?|feat(?:uring)?\.?|w\/|with)\s*/gi, ' - ')
     .replace(/\s+Night$/i, '')

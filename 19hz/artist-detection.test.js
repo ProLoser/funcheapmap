@@ -21,6 +21,8 @@ test('removes DJ set annotations without removing other parentheticals', () => {
 test('treats friends as a qualifier and separates following artists', () => {
   assert.equal(extractArtists('Artist One & Friends'), 'Artist One');
   assert.equal(extractArtists('Artist One & friends, Artist Two, Artist Three'), 'Artist One, Artist Two, Artist Three');
+  assert.equal(extractArtists('Artist One & friends - Artist Two'), 'Artist One, Artist Two');
+  assert.equal(extractArtists('Party - Artist One and friends - Artist Two'), 'Artist One, Artist Two');
   assert.equal(extractArtists('Artist One & friends Artist Two, Artist Three'), 'Artist One, Artist Two, Artist Three');
   assert.equal(extractArtists('Artist One and friends & Artist Two'), 'Artist One, Artist Two');
   assert.equal(extractArtists('Party - Artist One & friends Artist Two'), 'Artist One, Artist Two');
