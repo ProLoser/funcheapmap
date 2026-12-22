@@ -27,6 +27,9 @@ html, body, #map-canvas {
       font-size: 18px;
       font-weight: bold;
       list-style: none;
+      output {
+        pointer-events: none;
+      }
       &::-webkit-details-marker {
         display: none;
       }
